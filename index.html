@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ku" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>Place Sweet - Advanced POS</title>
+    <style>
+        :root {
+            --primary: #3e2723;
+            --accent: #d4a017;
+            --bg: #f4f4f4;
+            --success: #2e7d32;
+            --danger: #c62828;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            margin: 0; background: var(--bg);
+            display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+        }
+
+        /* Header */
+        .header {
+            background: var(--primary); color: white; padding: 10px 20px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .nav-tabs button {
+            padding: 10px 15px; margin: 0 5px; border: none; border-radius: 8px;
+            background: rgba(255,255,255,0.1); color: white; cursor: pointer; font-weight: bold;
+        }
+        .nav-tabs button.active { background: var(--accent); }
+
+        /* Main Layout */
+        .main-container { display: flex; flex: 1; overflow: hidden; }
+
+        /* Cashier (Sinduq) */
+        .cashier-side {
+            width: 380px; background: white; border-left: 2px solid #ddd;
+            display: flex; flex-direction: column; padding: 15px;
+        }
+        .bill-list { flex: 1; overflow-y: auto; border-bottom: 2px solid #eee; }
+        .bill-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 0; border-bottom: 1px solid #f1f1f1;
+        }
+        .qty-controls { display: flex; align-items: center; gap: 10px; }
+        .btn-qty {
+            width: 25px; height: 25px; border-radius: 50%; border: none;
+            color: white; cursor: pointer; font-weight: bold; font-size: 16px;
+        }
+        .btn-plus { background: var(--success); }
+        .btn-minus { background: var(--danger); }
+
+        .total-area { background: #fffde7; padding: 15px; border-radius: 10px; text-align: center; margin-top: 10px; }
+
+        /* Items Grid */
+        .items-section { flex: 1; padding: 20px; overflow-y: auto; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 15px; }
+        .card {
+            background: white; border-radius: 12px; overflow: hidden;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1); cursor: pointer; text-align: center;
+        }
+        .card img { width: 100%; height: 100px; object-fit: cover; }
+        .card h4 { margin: 5px; font-size: 13px; }
+        .card p { color: var(--success); font-weight: bold; }
+
+        /* Modal History */
+        #history-modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); z-index: 2000;
+            display: none; justify-content: center; align-items: center;
+        }
+        .modal-content { background: white; width: 85%; max-width: 800px; height: 80vh; border-radius: 15px; padding: 25px; overflow-y: auto; position: relative; }
+
+        #login {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--primary); z-index: 3000; display: flex;
+            flex-direction: column; justify-content: center; align-items: center; color: white;
+        }
+    </style>
+</head>
+<body>
+
+<div id="login">
+    <h1>Place Sweet</h1>
+    <input type="password" id="pass" placeholder="Password (1234)" style="padding:10px; border-radius:5px; text-align:center;">
+    <button onclick="checkPass()" style="margin-top:10px; padding:10px 40px; background:var(--accent); border:none; color:white; border-radius:5px; cursor:pointer;">ڤەکە</button>
+</div>
+
+<div class="header">
+    <div style="display:flex; align-items:center; gap:15px;">
+        <h2 style="margin:0; color:var(--accent);">Place Sweet</h2>
+        <div class="nav-tabs">
+            <button id="btn-cakes" class="active" onclick="loadItems('cakes')">کێک</button>
+            <button id="btn-drinks" onclick="loadItems('drinks')">ڤەخوارن</button>
+            <button id="btn-baklawa" onclick="loadItems('baklawa')">بەقلاوە</button>
+        </div>
+    </div>
+    <button onclick="toggleHistory(true)" style="background:var(--accent); border:none; color:white; padding:8px 15px; border-radius:5px; cursor:pointer; font-weight:bold;">📊 ئەرشیف</button>
+</div>
+
+<div class="main-container">
+    <div class="cashier-side">
+        <h3>🛒 سندوق (کاشێر)</h3>
+        <div id="bill-list" class="bill-list"></div>
+        <div class="total-area">
+            <h3>کۆم: <span id="total-price">0</span> <small>د.ع</small></h3>
+            <button onclick="finalizeSale()" style="width:100%; padding:12px; background:var(--success); color:white; border:none; border-radius:5px; font-weight:bold; cursor:pointer;">تەواوکرنا کڕینێ</button>
+            <button onclick="resetBill()" style="width:100%; margin-top:5px; padding:5px; background:var(--danger); color:white; border:none; border-radius:5px; cursor:pointer;">پوچەڵکرن</button>
+        </div>
+    </div>
+
+    <div class="items-section">
+        <div id="items-grid" class="grid"></div>
+    </div>
+</div>
+
+<div id="history-modal">
+    <div class="modal-content">
+        <span onclick="toggleHistory(false)" style="position:absolute; top:10px; left:20px; font-size:30px; cursor:pointer;">&times;</span>
+        <h2>📋 مێژوویا فرۆشتنا ئەڤرۆ</h2>
+        <table border="1" width="100%" style="border-collapse:collapse; text-align:right;">
+            <thead><tr style="background:#eee;"><th>تاریخ و دەم</th><th>تشتێن فرۆشتی</th><th>کۆمێ پارەی</th></tr></thead>
+            <tbody id="history-body"></tbody>
+        </table>
+        <h3 style="text-align:left;">کۆمێ گشتی: <span id="daily-total">0</span> د.ع</h3>
+    </div>
+</div>
+
+<script>
+    let currentBill = {}; // { "ItemID": {name, price, qty} }
+    let dailyTotal = 0;
+
+    function checkPass() {
+        if(document.getElementById('pass').value === "1234") document.getElementById('login').style.display='none';
+        else alert("غلط!");
+    }
+
+    const data = {
+        cakes: Array.from({length: 100}, (_, i) => ({ id: `c${i}`, name: `کێک ${i+1}`, price: (i % 5 + 4) * 1000, img: `https://picsum.photos/seed/ck${i}/150/100` })),
+        drinks: Array.from({length: 100}, (_, i) => ({ id: `d${i}`, name: `ڤەخوارن ${i+1}`, price: (i % 3 + 1) * 500 + 500, img: `https://picsum.photos/seed/dr${i}/150/100` })),
+        baklawa: Array.from({length: 100}, (_, i) => ({ id: `b${i}`, name: `بەقلاوە ${i+1}`, price: (i % 5 + 10) * 1000, img: `https://picsum.photos/seed/bk${i}/150/100` }))
+    };
+
+    function loadItems(cat) {
+        document.querySelectorAll('.nav-tabs button').forEach(b => b.classList.remove('active'));
+        document.getElementById(`btn-${cat}`).classList.add('active');
+        const grid = document.getElementById('items-grid'); grid.innerHTML = "";
+        data[cat].forEach(item => {
+            const div = document.createElement('div');
+            div.className = 'card';
+            div.innerHTML = `<img src="${item.img}"><h4>${item.name}</h4><p>${item.price.toLocaleString()}</p>`;
+            div.onclick = () => addToBill(item);
+            grid.appendChild(div);
+        });
+    }
+
+    function addToBill(item) {
+        if (currentBill[item.id]) {
+            currentBill[item.id].qty++;
+        } else {
+            currentBill[item.id] = { name: item.name, price: item.price, qty: 1 };
+        }
+        updateUI();
+    }
+
+    function changeQty(id, delta) {
+        if (currentBill[id]) {
+            currentBill[id].qty += delta;
+            if (currentBill[id].qty <= 0) delete currentBill[id];
+            updateUI();
+        }
+    }
+
+    function updateUI() {
+        const list = document.getElementById('bill-list');
+        list.innerHTML = "";
+        let total = 0;
+        for (let id in currentBill) {
+            let item = currentBill[id];
+            total += (item.price * item.qty);
+            list.innerHTML += `
+                <div class="bill-item">
+                    <div style="flex:1"><b>${item.name}</b><br><small>${item.price.toLocaleString()}</small></div>
+                    <div class="qty-controls">
+                        <button class="btn-qty btn-minus" onclick="changeQty('${id}', -1)">-</button>
+                        <span>${item.qty}</span>
+                        <button class="btn-qty btn-plus" onclick="changeQty('${id}', 1)">+</button>
+                    </div>
+                    <div style="width:70px; text-align:left;">${(item.price * item.qty).toLocaleString()}</div>
+                </div>`;
+        }
+        document.getElementById('total-price').innerText = total.toLocaleString();
+    }
+
+    function finalizeSale() {
+        let total = parseInt(document.getElementById('total-price').innerText.replace(/,/g, ''));
+        if (total === 0) return;
+        const now = new Date();
+        const time = now.toLocaleDateString() + " " + now.toLocaleTimeString();
+        let itemsStr = Object.values(currentBill).map(i => `${i.name} (${i.qty})`).join(", ");
+        
+        document.getElementById('history-body').insertAdjacentHTML('afterbegin', `<tr><td>${time}</td><td>${itemsStr}</td><td>${total.toLocaleString()}</td></tr>`);
+        dailyTotal += total;
+        document.getElementById('daily-total').innerText = dailyTotal.toLocaleString();
+        resetBill();
+        alert("فرۆشتن هاتە پاشەکەفتکرن ✅");
+    }
+
+    function resetBill() { currentBill = {}; updateUI(); }
+    function toggleHistory(s) { document.getElementById('history-modal').style.display = s ? 'flex' : 'none'; }
+
+    loadItems('cakes');
+</script>
+
+</body>
+</html>
